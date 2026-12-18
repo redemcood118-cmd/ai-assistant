@@ -42,7 +42,7 @@ function loadVoices(){
  if(!list.children.length)list.textContent='No system voices available. Install a Hindi or English speech voice in Android settings.';
 }
 window.speechSynthesis?.addEventListener?.('voiceschanged',loadVoices);
-$('voiceSettings').onclick=()=>{loadVoices();openModal('voicesModal');checkMicPermission()};
+$('voiceSettings').onclick=()=>{loadVoices();openModal('voicesModal');checkMicPermission()};$('requestMicBtn').onclick=async()=>{await requestMicPermission();checkMicPermission()};
 $('callSettingsBtn').onclick=()=>{loadVoices();openModal('voicesModal');checkMicPermission()};
 $('saveVoice').onclick=()=>{localStorage.setItem('voice_name',selectedVoice);closeModals();toast('Voice saved');};
 async function checkMicPermission(){
