@@ -1,8 +1,0 @@
-{
-  "appId": "com.snehanshu.aiassistantcoding",
-  "appName": "AI Assistant for Coding",
-  "webDir": "dist",
-  "server": {
-    "androidScheme": "https"
-  }
-}
