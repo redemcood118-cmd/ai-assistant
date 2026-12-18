@@ -25,10 +25,64 @@ async function send(){const text=$('prompt').value.trim();if(!text&&!pending.len
 try{const parts=[];if(text)parts.push({text});for(const f of files){if(f.type.startsWith('image/')||f.type==='application/pdf'||f.type.startsWith('audio/')||f.type.startsWith('video/'))parts.push({inlineData:{mimeType:f.type,data:f.data.split(',')[1]}});else if(f.type==='text/plain'||/\.(txt|md|js|ts|py|json|html|css)$/i.test(f.name)){parts.push({text:'\n\nAttached file '+f.name+':\n'+atob(f.data.split(',')[1])})}else parts.push({text:'Attached file: '+f.name+' ('+f.type+'). This file is attached but cannot be read by the current Gemini request path.'})}
 const history=c.messages.slice(0,-1).map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.text||''}]}));const res=await fetch('https://generativelanguage.googleapis.com/v1beta/'+selectedModel+':generateContent?key='+encodeURIComponent(apiKey),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:chatMode==='coding'?'You are an expert coding assistant. Help with programming, explain solutions clearly, and put all code in fenced code blocks with an appropriate language label. You can also answer normal chat questions.':'You are a helpful general chat assistant. Answer naturally and clearly. If code is requested, put it in fenced code blocks with an appropriate language label.'}]},contents:[...history,{role:'user',parts}],generationConfig:{temperature:.7}})});const data=await res.json();if(!res.ok)throw Error(data.error?.message||'Gemini request failed');const answer=(data.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('\n')||'No text response received.';c.messages.push({role:'assistant',text:answer});if(callMode){$('callStatus').textContent='AI is speaking…';$('callScreen').classList.add('speaking');speak(answer);speechSynthesis?.getVoices?.();const poll=setInterval(()=>{if(!speechSynthesis?.speaking){clearInterval(poll);$('callScreen').classList.remove('speaking');if(callMode)$('callStatus').textContent='Listening…'}},300)} }catch(e){c.messages.push({role:'assistant',text:'Error: '+e.message})}finally{save();renderChat();$('status').textContent=''}}
 $('sendBtn').onclick=send;
-function loadVoices(){voices=window.speechSynthesis?.getVoices?.()||[];const list=$('voiceList');list.innerHTML='';voices.filter(v=>/^en|hi/i.test(v.lang)).forEach(v=>{const r=document.createElement('div');r.className='voiceitem'+(v.name===selectedVoice?' selected':'');const n=document.createElement('span');n.textContent=v.name+' · '+v.lang;const actions=document.createElement('span');const preview=document.createElement('button');preview.className='secondary';preview.textContent='▶ Preview';preview.onclick=()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('Hello! I am ready to help you with coding.');u.voice=v;speechSynthesis.speak(u)};const choose=document.createElement('button');choose.className='secondary';choose.textContent='Select';choose.onclick=()=>{selectedVoice=v.name;loadVoices()};actions.append(preview,choose);r.append(n,actions);list.append(r)});if(!list.children.length)list.textContent='No system voices found on this device.'}
-window.speechSynthesis?.addEventListener?.('voiceschanged',loadVoices);$('voiceSettings').onclick=()=>{loadVoices();openModal('voicesModal')};$('saveVoice').onclick=()=>{localStorage.setItem('voice_name',selectedVoice);closeModals();toast('Voice selected')};
-function speak(text){if(!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(text);const v=voices.find(x=>x.name===selectedVoice);if(v)u.voice=v;u.rate=1;speechSynthesis.cancel();speechSynthesis.speak(u)}
-let callMuted=false;$('callBtn').onclick=()=>{$('callScreen').classList.add('open');$('callScreen').classList.remove('speaking');$('callStatus').textContent='Listening…';$('startCall').click()};$('callMenuBtn').onclick=()=>$('sidebar').classList.toggle('open');$('callSettingsBtn').onclick=()=>{loadVoices();openModal('voicesModal')};$('callModeBtn').onclick=()=>toast('Voice conversation mode');$('muteCallBtn').onclick=()=>{callMuted=!callMuted;$('muteCallBtn').textContent=callMuted?'🔇':'🎙';$('callStatus').textContent=callMuted?'Microphone muted':'Listening…'};$('startCall').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$('callStatus').textContent='Speech recognition is not supported here. Use the microphone button for dictation if available.';return}recognition=new SR();recognition.lang='en-IN';recognition.continuous=false;recognition.interimResults=false;callMode=true;callMuted=false;$('muteCallBtn').textContent='🎙';recognition.onstart=()=>$('callStatus').textContent=callMuted?'Microphone muted':'Listening…';recognition.onresult=e=>{if(callMuted)return;$('prompt').value=e.results[0][0].transcript;updateSend();$('callStatus').textContent='Thinking…';send()};recognition.onerror=e=>$('callStatus').textContent='Voice error: '+e.error;recognition.onend=()=>{if(callMode&&!callMuted){$('callStatus').textContent='Listening…';try{recognition.start()}catch(_){}}};recognition.start()};$('stopCall').onclick=()=>{callMode=false;recognition?.stop();speechSynthesis?.cancel();$('callScreen').classList.remove('open','speaking');$('callStatus').textContent='Voice conversation ended.'};
-$('micBtn').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Voice typing is not supported by this device');return}const r=new SR();r.lang='en-IN';r.onresult=e=>{$('prompt').value+=($('prompt').value?' ':'')+e.results[0][0].transcript;updateSend()};r.start();toast('Listening…')};
+function loadVoices(){
+ voices=window.speechSynthesis?.getVoices?.()||[];
+ const list=$('voiceList');list.innerHTML='';
+ const supported=voices.filter(v=>/^(en|hi)/i.test(v.lang));
+ (supported.length?supported:voices).forEach(v=>{
+  const row=document.createElement('div');row.className='voiceitem'+(v.name===selectedVoice?' selected':'');
+  const name=document.createElement('span');name.textContent=v.name+' · '+v.lang;
+  const actions=document.createElement('span');
+  const preview=document.createElement('button');preview.className='secondary';preview.textContent='▶ Preview';
+  preview.onclick=()=>speak('Hello! Namaste! I am ready to help you.');
+  const choose=document.createElement('button');choose.className='secondary';choose.textContent='Select';
+  choose.onclick=()=>{selectedVoice=v.name;localStorage.setItem('voice_name',selectedVoice);loadVoices();};
+  actions.append(preview,choose);row.append(name,actions);list.append(row);
+ });
+ if(!list.children.length)list.textContent='No system voices available. Install a Hindi or English speech voice in Android settings.';
+}
+window.speechSynthesis?.addEventListener?.('voiceschanged',loadVoices);
+$('voiceSettings').onclick=()=>{loadVoices();openModal('voicesModal');checkMicPermission()};
+$('callSettingsBtn').onclick=()=>{loadVoices();openModal('voicesModal');checkMicPermission()};
+$('saveVoice').onclick=()=>{localStorage.setItem('voice_name',selectedVoice);closeModals();toast('Voice saved');};
+async function checkMicPermission(){
+ const status=$('permissionStatus');if(!status)return;
+ try{if(navigator.permissions?.query){const p=await navigator.permissions.query({name:'microphone'});status.textContent='Microphone permission: '+p.state; p.onchange=()=>status.textContent='Microphone permission: '+p.state;}
+ else status.textContent='Microphone permission is requested when you start voice input.';}catch(_){status.textContent='Microphone permission will be requested when voice starts.'}
+}
+async function requestMicPermission(){
+ const status=$('permissionStatus');
+ if(!navigator.mediaDevices?.getUserMedia){if(status)status.textContent='Microphone access is unavailable in this app/browser.';return false;}
+ try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});stream.getTracks().forEach(t=>t.stop());if(status)status.textContent='Microphone permission granted.';return true;}
+ catch(e){if(status)status.textContent=e.name==='NotAllowedError'?'Microphone permission denied. Allow it in Android App info → Permissions.':'Microphone error: '+e.message;return false;}
+}
+function speak(text){
+ if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){toast('Speech output is not supported on this device');return;}
+ speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(String(text));
+ const voice=voices.find(v=>v.name===selectedVoice);if(voice){utterance.voice=voice;utterance.lang=voice.lang;}else utterance.lang=/[\\u0900-\\u097F]/.test(text)?'hi-IN':'en-IN';
+ utterance.rate=1;utterance.pitch=1;
+ utterance.onstart=()=>{$('callScreen')?.classList.add('speaking');if(callMode)$('callStatus').textContent='AI is speaking…';};
+ utterance.onend=()=>{$('callScreen')?.classList.remove('speaking');if(callMode){$('callStatus').textContent='Listening…';startRecognitionCycle();}};
+ utterance.onerror=()=>{$('callScreen')?.classList.remove('speaking');if(callMode)startRecognitionCycle();};
+ speechSynthesis.speak(utterance);
+}
+let callMuted=false,recognitionActive=false,recognitionGeneration=0;
+async function startRecognitionCycle(){
+ if(!callMode||callMuted||recognitionActive)return;
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){$('callStatus').textContent='Live speech recognition is not supported by this Android WebView. Use the mic button for dictation.';return;}
+ const generation=++recognitionGeneration;const r=new SR();recognition=r;r.lang='hi-IN';r.continuous=false;r.interimResults=false;r.maxAlternatives=1;recognitionActive=true;
+ r.onstart=()=>{$('callStatus').textContent='Listening…';};
+ r.onresult=e=>{const heard=e.results?.[0]?.[0]?.transcript||'';if(heard&&callMode&&!callMuted){recognitionActive=false;$('prompt').value=heard;updateSend();$('callStatus').textContent='Thinking…';send();}};
+ r.onerror=e=>{$('callStatus').textContent=e.error==='not-allowed'?'Microphone permission denied. Allow microphone access in Android settings.':'Voice input: '+e.error;};
+ r.onend=()=>{recognitionActive=false;if(callMode&&!callMuted&&generation===recognitionGeneration&&!speechSynthesis?.speaking){setTimeout(()=>startRecognitionCycle(),450);}};
+ try{r.start();}catch(e){recognitionActive=false;$('callStatus').textContent='Could not start microphone: '+e.message;}
+}
+$('callBtn').onclick=async()=>{$('callScreen').classList.add('open');$('callScreen').classList.remove('speaking');callMode=true;callMuted=false;$('muteCallBtn').textContent='🎙';const ok=await requestMicPermission();if(ok)startRecognitionCycle();else{$('callStatus').textContent='Allow microphone permission to start voice chat.';}};
+$('callMenuBtn').onclick=()=>$('sidebar').classList.toggle('open');
+$('callModeBtn').onclick=()=>{loadVoices();openModal('voicesModal');};
+$('muteCallBtn').onclick=()=>{callMuted=!callMuted;$('muteCallBtn').textContent=callMuted?'🔇':'🎙';if(callMuted){recognitionGeneration++;recognition?.stop();recognitionActive=false;$('callStatus').textContent='Microphone muted';}else{$('callStatus').textContent='Listening…';startRecognitionCycle();}};
+$('stopCall').onclick=()=>{callMode=false;callMuted=false;recognitionGeneration++;recognition?.stop();recognitionActive=false;speechSynthesis?.cancel();$('callScreen').classList.remove('open','speaking');$('callStatus').textContent='Voice conversation ended.';};
+$('micBtn').onclick=async()=>{const ok=await requestMicPermission();if(!ok)return;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Speech recognition is not supported by this Android WebView');return;}const r=new SR();r.lang='hi-IN';r.interimResults=false;r.onresult=e=>{$('prompt').value+=($('prompt').value?' ':'')+e.results[0][0].transcript;updateSend()};r.onerror=e=>toast('Voice input error: '+e.error);try{r.start();toast('Listening…')}catch(e){toast('Could not start microphone: '+e.message)}};
 document.querySelectorAll('.closeModal').forEach(b=>b.onclick=closeModals);document.querySelectorAll('.modalback').forEach(m=>m.onclick=e=>{if(e.target===m)closeModals()});
 if(apiKey){fetchModels(apiKey).then(ms=>{models=ms;if(!selectedModel&&models[0])selectedModel=models[0].name;}).catch(()=>{})}if(!chats.length)fresh();else{activeId=chats[0].id;renderHistory();renderChat()}updateSend();
