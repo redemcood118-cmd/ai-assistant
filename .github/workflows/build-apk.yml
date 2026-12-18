@@ -9,6 +9,10 @@ on:
       - 'package.json'
       - 'capacitor.config.json'
       - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -37,10 +41,21 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
-      - name: Upload APK
+      - name: Verify APK
+        run: test -s android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: AI-Assistant-for-Coding-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Publish APK as GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ai-assistant-v1.0.${{ github.run_number }}
+        run: |
+          gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "AI Assistant APK $TAG" \
+            --notes "Android debug APK built automatically from commit $GITHUB_SHA."
