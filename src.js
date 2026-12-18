@@ -26,7 +26,7 @@ try{const parts=[];if(text)parts.push({text});for(const f of files){if(f.type.st
 const history=c.messages.slice(0,-1).map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.text||''}]}));const res=await fetch('https://generativelanguage.googleapis.com/v1beta/'+selectedModel+':generateContent?key='+encodeURIComponent(apiKey),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:chatMode==='coding'?'You are an expert coding assistant. Help with programming, explain solutions clearly, and put all code in fenced code blocks with an appropriate language label. You can also answer normal chat questions.':'You are a helpful general chat assistant. Answer naturally and clearly. If code is requested, put it in fenced code blocks with an appropriate language label.'}]},contents:[...history,{role:'user',parts}],generationConfig:{temperature:.7}})});const data=await res.json();if(!res.ok)throw Error(data.error?.message||'Gemini request failed');const answer=(data.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('\n')||'No text response received.';c.messages.push({role:'assistant',text:answer});if(callMode){$('callStatus').textContent='AI is speaking…';$('callScreen').classList.add('speaking');speak(answer);speechSynthesis?.getVoices?.();const poll=setInterval(()=>{if(!speechSynthesis?.speaking){clearInterval(poll);$('callScreen').classList.remove('speaking');if(callMode)$('callStatus').textContent='Listening…'}},300)} }catch(e){c.messages.push({role:'assistant',text:'Error: '+e.message})}finally{save();renderChat();$('status').textContent=''}}
 $('sendBtn').onclick=send;
 function loadVoices(){
- voices=window.speechSynthesis?.getVoices?.()||[];
+ voices=window.speechSynthesis?.getVoices?.()||[];if(!selectedVoice&&voices.length){const preferred=voices.find(v=>/^hi(-|_)?IN/i.test(v.lang))||voices.find(v=>/^en(-|_)?IN/i.test(v.lang))||voices[0];selectedVoice=preferred.name;localStorage.setItem('voice_name',selectedVoice);}
  const list=$('voiceList');list.innerHTML='';
  const supported=voices.filter(v=>/^(en|hi)/i.test(v.lang));
  (supported.length?supported:voices).forEach(v=>{
@@ -60,7 +60,7 @@ function speak(text){
  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){toast('Speech output is not supported on this device');return;}
  speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(String(text));
  const voice=voices.find(v=>v.name===selectedVoice);if(voice){utterance.voice=voice;utterance.lang=voice.lang;}else utterance.lang=/[\\u0900-\\u097F]/.test(text)?'hi-IN':'en-IN';
- utterance.rate=1;utterance.pitch=1;
+ utterance.rate=1;utterance.pitch=1;utterance.volume=1;
  utterance.onstart=()=>{$('callScreen')?.classList.add('speaking');if(callMode)$('callStatus').textContent='AI is speaking…';};
  utterance.onend=()=>{$('callScreen')?.classList.remove('speaking');if(callMode){$('callStatus').textContent='Listening…';startRecognitionCycle();}};
  utterance.onerror=()=>{$('callScreen')?.classList.remove('speaking');if(callMode)startRecognitionCycle();};
@@ -75,7 +75,7 @@ async function startRecognitionCycle(){
  r.onstart=()=>{$('callStatus').textContent='Listening…';};
  r.onresult=e=>{const heard=e.results?.[0]?.[0]?.transcript||'';if(heard&&callMode&&!callMuted){recognitionActive=false;$('prompt').value=heard;updateSend();$('callStatus').textContent='Thinking…';send();}};
  r.onerror=e=>{$('callStatus').textContent=e.error==='not-allowed'?'Microphone permission denied. Allow microphone access in Android settings.':'Voice input: '+e.error;};
- r.onend=()=>{recognitionActive=false;if(callMode&&!callMuted&&generation===recognitionGeneration&&!speechSynthesis?.speaking){setTimeout(()=>startRecognitionCycle(),450);}};
+ r.onend=()=>{recognitionActive=false;if(callMode&&!callMuted&&generation===recognitionGeneration&&!speechSynthesis?.speaking){setTimeout(()=>{if(callMode&&!callMuted&&!speechSynthesis?.speaking)startRecognitionCycle()},700);}};
  try{r.start();}catch(e){recognitionActive=false;$('callStatus').textContent='Could not start microphone: '+e.message;}
 }
 $('callBtn').onclick=async()=>{$('callScreen').classList.add('open');$('callScreen').classList.remove('speaking');callMode=true;callMuted=false;$('muteCallBtn').textContent='🎙';const ok=await requestMicPermission();if(ok)startRecognitionCycle();else{$('callStatus').textContent='Allow microphone permission to start voice chat.';}};
