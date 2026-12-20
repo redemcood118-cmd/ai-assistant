@@ -29,6 +29,7 @@ class FloatingVoiceService : Service(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var female = ""
     private var male = ""
+    private var realisticMode = false
     private var selected = ""
     private var ready = false
     private var widthPx = 0
@@ -45,6 +46,7 @@ class FloatingVoiceService : Service(), TextToSpeech.OnInitListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         female = intent?.getStringExtra("female") ?: ""
         male = intent?.getStringExtra("male") ?: ""
+        realisticMode = intent?.getBooleanExtra("realistic_mode", false) ?: false
         selected = female.ifBlank { male }
         showPanel()
         return START_NOT_STICKY
@@ -80,7 +82,7 @@ class FloatingVoiceService : Service(), TextToSpeech.OnInitListener {
         header.addView(button("+",Color.rgb(105,119,145)) { resize(1) })
         header.addView(button("×",Color.rgb(205,65,85)) { stopSelf() })
         root.addView(header)
-        info = text("Drag the header to move • − / + to resize",10f,Color.rgb(112,126,151))
+        info = text(if (realisticMode) "Realistic Mode ON • Drag header to move • − / + to resize" else "Realistic Mode OFF • Drag header to move • − / + to resize",10f,Color.rgb(112,126,151))
         root.addView(info)
         val scroll = ScrollView(this)
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0,dp(5),0,dp(8)) }
@@ -142,10 +144,32 @@ class FloatingVoiceService : Service(), TextToSpeech.OnInitListener {
         if(value.isBlank()) { info?.text="Enter text first"; return }
         if(!ready) { info?.text="Phone TTS is starting. Try again shortly."; return }
         try {
-            if(selected.isNotBlank()) tts?.voices?.firstOrNull { it.name==selected }?.let { tts?.voice=it }
+            val available = tts?.voices.orEmpty()
+            val requested = available.firstOrNull { it.name == selected }
+            val chosen = if (realisticMode && requested != null) {
+                val group = when {
+                    isFemaleVoice(requested) -> available.filter { isFemaleVoice(it) }
+                    isMaleVoice(requested) -> available.filter { isMaleVoice(it) }
+                    else -> available
+                }
+                group.maxWithOrNull(compareBy<android.speech.tts.Voice> { it.quality }
+                    .thenBy { if (it.isNetworkConnectionRequired) 1 else 0 }) ?: requested
+            } else requested
+            chosen?.let { tts?.voice = it }
             tts?.speak(value,TextToSpeech.QUEUE_FLUSH,null,"voice-studio-panel")
-            info?.text="Speech generation started"
+            info?.text = if (realisticMode && chosen != null) {
+                "Realistic Mode: " + chosen.name + " • " + (if (chosen.isNetworkConnectionRequired) "Online" else "Offline")
+            } else "Speech generation started"
         } catch (_:Exception) { info?.text="Speech generation failed" }
+    }
+    private fun isFemaleVoice(voice: android.speech.tts.Voice): Boolean {
+        val n = voice.name.lowercase()
+        return n.contains("female") || n.contains("woman") || n.contains("fem") || n.contains("#f") || n.contains("_f_") || n.contains("-f-")
+    }
+    private fun isMaleVoice(voice: android.speech.tts.Voice): Boolean {
+        val n = voice.name.lowercase()
+        if (n.contains("female") || n.contains("woman") || n.contains("fem")) return false
+        return n.contains("male") || n.contains("man") || n.contains("masc") || n.contains("#m") || n.contains("_m_") || n.contains("-m-")
     }
     private fun saveText(value:String) {
         if(value.isBlank()) { info?.text="Enter text before saving"; return }
