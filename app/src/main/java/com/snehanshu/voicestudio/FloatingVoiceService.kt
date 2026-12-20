@@ -90,11 +90,14 @@ class FloatingVoiceService : Service(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL; setPadding(dp(12),dp(8),dp(12),dp(10)); background = rounded(Color.WHITE)
         }
         voiceCard.addView(text("VOICE SELECTION",13f,Color.rgb(83,109,254),true))
-        voiceCard.addView(text("Choose a voice profile",12f,Color.rgb(112,126,151)))
+        voiceCard.addView(text("Saved female: " + (female.ifBlank { "Not selected" }),11f,Color.rgb(112,126,151)))
+        voiceCard.addView(text("Saved male: " + (male.ifBlank { "Not selected" }),11f,Color.rgb(112,126,151)))
+        voiceCard.addView(text("Choose a saved profile or browse every voice installed on your phone.",12f,Color.rgb(112,126,151)))
         val voiceRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        voiceRow.addView(button("Female",Color.rgb(185,82,145)) { selected=female; info?.text="Female voice selected" },LinearLayout.LayoutParams(0,dp(48),1f))
-        voiceRow.addView(button("Male",Color.rgb(60,112,190)) { selected=male; info?.text="Male voice selected" },LinearLayout.LayoutParams(0,dp(48),1f))
+        voiceRow.addView(button("Female",Color.rgb(185,82,145)) { selected=female; info?.text=if(female.isBlank()) "No saved female voice. Browse installed voices." else "Saved female voice selected" },LinearLayout.LayoutParams(0,dp(48),1f))
+        voiceRow.addView(button("Male",Color.rgb(60,112,190)) { selected=male; info?.text=if(male.isBlank()) "No saved male voice. Browse installed voices." else "Saved male voice selected" },LinearLayout.LayoutParams(0,dp(48),1f))
         voiceCard.addView(voiceRow)
+        voiceCard.addView(button("Browse all installed voices",Color.rgb(83,109,254)) { showVoiceChooser() },LinearLayout.LayoutParams(-1,dp(48)))
         body.addView(voiceCard)
         val speech = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(12),dp(8),dp(12),dp(12)); background = rounded(Color.WHITE)
@@ -129,6 +132,29 @@ class FloatingVoiceService : Service(), TextToSpeech.OnInitListener {
                 }
             })
         } catch (_:Exception) { panel=null; stopSelf() }
+    }
+    private fun showVoiceChooser() {
+        val available = tts?.voices?.sortedWith(
+            compareByDescending<android.speech.tts.Voice> { it.quality }.thenBy { it.locale.displayName }
+        ).orEmpty()
+        if (available.isEmpty()) {
+            info?.text = "Voice list is not ready. Wait for the speech engine, then try again."
+            return
+        }
+        val labels = available.map {
+            "${it.locale.displayName} — ${it.name} • Quality ${it.quality}" +
+                if (it.isNetworkConnectionRequired) " • Online" else " • Offline"
+        }.toTypedArray()
+        val current = available.indexOfFirst { it.name == selected }.coerceAtLeast(0)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Choose an installed voice")
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                selected = available[which].name
+                info?.text = "Selected: " + available[which].name
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
     private fun resize(direction:Int) {
         val p=params ?: return
