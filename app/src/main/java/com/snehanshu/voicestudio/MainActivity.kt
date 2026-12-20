@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.content.ContentValues
+import android.provider.MediaStore
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import androidx.activity.ComponentActivity
@@ -96,13 +98,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val femaleCandidates = voices.filter { it.name.contains("female", true) || it.name.contains("woman", true) || it.name.contains("fem", true) }
         val maleCandidates = voices.filter { it.name.contains("male", true) || it.name.contains("man", true) || it.name.contains("masc", true) }
         val others = voices.filter { it !in femaleCandidates && it !in maleCandidates }
-        val femaleList = (femaleCandidates + others).distinctBy { it.name }
-        val maleList = (maleCandidates + others).distinctBy { it.name }
+        val femaleList = femaleCandidates.distinctBy { it.name }
+        val maleList = maleCandidates.distinctBy { it.name }
 
         MaterialTheme(colorScheme = lightColorScheme(primary = Accent, background = Page, surface = Color.White)) {
             Scaffold(containerColor = Page, bottomBar = {
                 NavigationBar(containerColor = Color.White) {
-                    NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Rounded.RecordVoiceOver, null) }, label = { Text("Studio") })
+                    NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Rounded.RecordVoiceOver, null) }, label = { Text("Home") })
                     NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Rounded.Security, null) }, label = { Text("Permissions") })
                 }
             }) { pad ->
@@ -137,6 +139,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         FilterChip(testChoice == "male", { testChoice = "male" }, label = { Text("Male") })
                                     }
                                     Button(onClick = { speak(if (testChoice == "female") female else male, sample) }, enabled = ready && sample.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Test Voice") }
+                                    Button(onClick = { saveText(sample) }, enabled = sample.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Save, null); Spacer(Modifier.width(6.dp)); Text("Save Text") }
                                     Text(status, color = Muted, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
@@ -162,6 +165,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    private fun saveText(text: String) {
+        if (text.isBlank()) return
+        try {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, "VoiceStudio-" + System.currentTimeMillis() + ".txt")
+                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            if (uri == null) { status = "Could not save text."; return }
+            contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            status = "Text saved in Downloads."
+        } catch (_: Exception) { status = "Save failed. Please try again." }
     }
 
     @Composable private fun VoicePicker(list: List<Voice>, selected: String, onSelect: (String) -> Unit, onTest: (String) -> Unit) {
