@@ -116,7 +116,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     Text("Open a compact text-to-speech panel above other apps.", color = Muted, style = MaterialTheme.typography.bodySmall)
                                     Button(onClick = {
                                         if (!Settings.canDrawOverlays(this@MainActivity)) startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                                        else ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, FloatingVoiceService::class.java).putExtra("female", female).putExtra("male", male))
+                                        else startService(Intent(this@MainActivity, FloatingVoiceService::class.java).putExtra("female", female).putExtra("male", male))
                                     }, modifier = Modifier.fillMaxWidth()) { Text("Get Started") }
                                 }
                             }
