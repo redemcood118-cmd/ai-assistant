@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         var sample by remember { mutableStateOf("Hello, can you hear my voice?") }
         var testChoice by remember { mutableStateOf("female") }
         val femaleCandidates = voices.filter { it.name.contains("female", true) || it.name.contains("woman", true) || it.name.contains("fem", true) }
-        val maleCandidates = voices.filter { it.name.contains("male", true) || it.name.contains("man", true) || it.name.contains("masc", true) }
+        val maleCandidates = voices.filter { !it.name.contains("female", true) && !it.name.contains("woman", true) && (it.name.contains("male", true) || it.name.contains("man", true) || it.name.contains("masc", true)) }
         val others = voices.filter { it !in femaleCandidates && it !in maleCandidates }
         val femaleList = femaleCandidates.distinctBy { it.name }
         val maleList = maleCandidates.distinctBy { it.name }
