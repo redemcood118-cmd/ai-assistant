@@ -146,15 +146,23 @@ class FloatingVoiceService : Service(), TextToSpeech.OnInitListener {
                 if (it.isNetworkConnectionRequired) " • Online" else " • Offline"
         }.toTypedArray()
         val current = available.indexOfFirst { it.name == selected }.coerceAtLeast(0)
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Choose an installed voice")
-            .setSingleChoiceItems(labels, current) { dialog, which ->
-                selected = available[which].name
-                info?.text = "Selected: " + available[which].name
-                dialog.dismiss()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        // A Service has no Activity window token. Give the chooser an overlay
+        // window type before showing it, otherwise Android may reject the dialog.
+        try {
+            val dialog = android.app.AlertDialog.Builder(this)
+                .setTitle("Choose an installed voice")
+                .setSingleChoiceItems(labels, current) { dialog, which ->
+                    selected = available[which].name
+                    info?.text = "Selected: " + available[which].name
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Cancel", null)
+                .create()
+            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            dialog.show()
+        } catch (_: Exception) {
+            info?.text = "Could not open voice list. Please reopen the floating panel."
+        }
     }
     private fun resize(direction:Int) {
         val p=params ?: return
