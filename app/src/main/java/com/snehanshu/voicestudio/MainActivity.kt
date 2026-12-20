@@ -113,19 +113,6 @@ class MainActivity : ComponentActivity() {
                 }
             ) { padding ->
                 Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
-                    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Navy) {
-                        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("YOUR AUDIO SPACE", color = Color.White.copy(alpha = .68f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(7.dp))
-                                Text(sounds.size.toString() + if (sounds.size == 1) " saved sound" else " saved sounds", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(4.dp))
-                                Text("Import audio and give every sound a name.", color = Color.White.copy(alpha = .78f), style = MaterialTheme.typography.bodySmall)
-                            }
-                            Icon(Icons.Rounded.LibraryMusic, null, tint = Color.White, modifier = Modifier.size(42.dp))
-                        }
-                    }
-                    Spacer(Modifier.height(22.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("My Sounds", color = Navy, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
