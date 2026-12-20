@@ -57,8 +57,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 ready = result == TextToSpeech.SUCCESS
                 if (ready) {
                     voices = tts?.voices
-                        ?.filter { !it.isNetworkConnectionRequired }
-                        ?.sortedBy { it.locale.displayName }
+                        ?.sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.locale.displayName })
                         ?: emptyList()
                     status = if (voices.isEmpty()) {
                         "No voices found. Install voice data in Android Text-to-Speech settings."
@@ -95,8 +94,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         var male by remember { mutableStateOf(getPreferences(MODE_PRIVATE).getString("male", "") ?: "") }
         var sample by remember { mutableStateOf("Hello, can you hear my voice?") }
         var testChoice by remember { mutableStateOf("female") }
-        val femaleCandidates = voices.filter { it.name.contains("female", true) || it.name.contains("woman", true) || it.name.contains("fem", true) }
-        val maleCandidates = voices.filter { !it.name.contains("female", true) && !it.name.contains("woman", true) && (it.name.contains("male", true) || it.name.contains("man", true) || it.name.contains("masc", true)) }
+        val femaleCandidates = voices.filter { isFemaleVoice(it) }
+        val maleCandidates = voices.filter { isMaleVoice(it) }
         val others = voices.filter { it !in femaleCandidates && it !in maleCandidates }
         val femaleList = femaleCandidates.distinctBy { it.name }
         val maleList = maleCandidates.distinctBy { it.name }
@@ -120,7 +119,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("1. Select default voices", color = Ink, fontWeight = FontWeight.Bold)
-                                    Text("Available voices depend on the TTS engine installed on your phone.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                                    Text("Naturalness depends on your installed speech engine and voice data. Online voices may sound more natural but need internet.", color = Muted, style = MaterialTheme.typography.bodySmall)
                                     Text("FEMALE VOICE", color = Accent, fontWeight = FontWeight.Bold)
                                     VoicePicker(femaleList, female, { female = it }, { speak(it, sample) })
                                     Text("MALE VOICE", color = Accent, fontWeight = FontWeight.Bold)
@@ -181,15 +180,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) { status = "Save failed. Please try again." }
     }
 
+    private fun isFemaleVoice(voice: Voice): Boolean { val n = voice.name.lowercase(); return n.contains("female") || n.contains("woman") || n.contains("fem") || n.contains("#f") || n.contains("_f_") || n.contains("-f-") }
+    private fun isMaleVoice(voice: Voice): Boolean { val n = voice.name.lowercase(); if (n.contains("female") || n.contains("woman") || n.contains("fem")) return false; return n.contains("male") || n.contains("man") || n.contains("masc") || n.contains("#m") || n.contains("_m_") || n.contains("-m-") }
+
     @Composable private fun VoicePicker(list: List<Voice>, selected: String, onSelect: (String) -> Unit, onTest: (String) -> Unit) {
         var expanded by remember { mutableStateOf(false) }
         Column {
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(list.firstOrNull { it.name == selected }?.let { "${it.locale.displayName} • ${it.name}" } ?: if (list.isEmpty()) "No installed voices detected" else "Choose a voice")
+                Text(list.firstOrNull { it.name == selected }?.let { "${it.locale.displayName} • ${it.name}" } ?: if (list.isEmpty()) "No matching gender voices detected" else "Choose a voice")
                 Spacer(Modifier.weight(1f)); Icon(Icons.Rounded.ArrowDropDown, null)
             }
             DropdownMenu(expanded, { expanded = false }, modifier = Modifier.heightIn(max = 340.dp)) {
-                list.forEach { v -> DropdownMenuItem(text = { Text("${v.locale.displayName} — ${v.name}") }, onClick = { onSelect(v.name); expanded = false }) }
+                list.forEach { v -> DropdownMenuItem(text = { Column { Text("${v.locale.displayName} — ${v.name}"); Text("Quality ${v.quality} • " + if (v.isNetworkConnectionRequired) "Online voice" else "Offline voice", style = MaterialTheme.typography.bodySmall, color = Muted) } }, onClick = { onSelect(v.name); expanded = false }) }
             }
             if (selected.isNotBlank()) TextButton(onClick = { onTest(selected) }) { Icon(Icons.Rounded.PlayCircle, null); Text("Test selected voice") }
         }
