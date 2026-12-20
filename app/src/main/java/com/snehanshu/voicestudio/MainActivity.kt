@@ -156,11 +156,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     } else {
                         item { PermissionCard("Display over other apps", "Required for the floating panel.", Settings.canDrawOverlays(this@MainActivity), "Get Permission") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } }
                         item { PermissionCard("Notifications", "Optional service status notifications. No promotional notifications are sent.", Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED, "Get Permission") { if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) } }
-                        item { PermissionCard("Shizuku", "Optional connection. Shizuku does not itself provide virtual microphone routing.", false, "Open Shizuku") {
-                            val launch = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-                            if (launch != null) startActivity(launch) else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/")))
-                        } }
-                        item { Text("This build does not request microphone, SMS, call-log, or broad storage access.", color = Muted, style = MaterialTheme.typography.bodySmall) }
+                        item { Text("This build does not request microphone, SMS, call-log, or broad storage access. Shizuku integration is not included.", color = Muted, style = MaterialTheme.typography.bodySmall) }
                     }
                     item { Spacer(Modifier.height(12.dp)) }
                 }
