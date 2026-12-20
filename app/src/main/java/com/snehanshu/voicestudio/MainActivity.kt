@@ -40,19 +40,51 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this, this)
         setContent { Screen() }
+        // Initialize optional phone TTS after the UI is installed.
+        try {
+            tts = TextToSpeech(applicationContext, this)
+        } catch (error: Exception) {
+            ready = false
+            status = "Phone TTS is unavailable. Check Android Text-to-Speech settings."
+        }
     }
     override fun onInit(result: Int) {
-        ready = result == TextToSpeech.SUCCESS
-        if (ready) {
-            voices = tts?.voices?.filter { !it.isNetworkConnectionRequired }?.sortedBy { it.locale.displayName } ?: emptyList()
-            status = if (voices.isEmpty()) "No voices found. Install voice data in Android Text-to-Speech settings." else "Phone TTS is ready"
-        } else status = "Text-to-Speech could not start"
+        runOnUiThread {
+            try {
+                ready = result == TextToSpeech.SUCCESS
+                if (ready) {
+                    voices = tts?.voices
+                        ?.filter { !it.isNetworkConnectionRequired }
+                        ?.sortedBy { it.locale.displayName }
+                        ?: emptyList()
+                    status = if (voices.isEmpty()) {
+                        "No voices found. Install voice data in Android Text-to-Speech settings."
+                    } else {
+                        "Phone TTS is ready"
+                    }
+                } else {
+                    ready = false
+                    status = "Text-to-Speech could not start. The app is still available."
+                }
+            } catch (error: Exception) {
+                ready = false
+                voices = emptyList()
+                status = "Unable to load phone voices. The app is still available."
+            }
+        }
     }
     private fun speak(name: String, text: String) {
-        voices.firstOrNull { it.name == name }?.let { tts?.voice = it }
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "voice-preview")
+        if (!ready || text.isBlank()) {
+            status = "Phone TTS is not ready. Check the Text-to-Speech settings."
+            return
+        }
+        try {
+            voices.firstOrNull { it.name == name }?.let { tts?.voice = it }
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "voice-preview")
+        } catch (error: Exception) {
+            status = "Voice preview failed. Please try another installed voice."
+        }
     }
 
     @Composable private fun Screen() {
