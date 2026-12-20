@@ -1,0 +1,165 @@
+package com.snehanshu.voicestudio
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
+
+private val Ink = Color(0xFF172033)
+private val Muted = Color(0xFF718096)
+private val Accent = Color(0xFF536DFE)
+private val Page = Color(0xFFF7F8FC)
+
+class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
+    private var tts: TextToSpeech? = null
+    private var ready by mutableStateOf(false)
+    private var voices by mutableStateOf<List<Voice>>(emptyList())
+    private var status by mutableStateOf("Preparing speech engine…")
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
+        setContent { Screen() }
+    }
+    override fun onInit(result: Int) {
+        ready = result == TextToSpeech.SUCCESS
+        if (ready) {
+            voices = tts?.voices?.filter { !it.isNetworkConnectionRequired }?.sortedBy { it.locale.displayName } ?: emptyList()
+            status = if (voices.isEmpty()) "No voices found. Install voice data in Android Text-to-Speech settings." else "Phone TTS is ready"
+        } else status = "Text-to-Speech could not start"
+    }
+    private fun speak(name: String, text: String) {
+        voices.firstOrNull { it.name == name }?.let { tts?.voice = it }
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "voice-preview")
+    }
+
+    @Composable private fun Screen() {
+        var tab by remember { mutableIntStateOf(0) }
+        var female by remember { mutableStateOf(getPreferences(MODE_PRIVATE).getString("female", "") ?: "") }
+        var male by remember { mutableStateOf(getPreferences(MODE_PRIVATE).getString("male", "") ?: "") }
+        var sample by remember { mutableStateOf("Hello, can you hear my voice?") }
+        var testChoice by remember { mutableStateOf("female") }
+        val femaleCandidates = voices.filter { it.name.contains("female", true) || it.name.contains("woman", true) || it.name.contains("fem", true) }
+        val maleCandidates = voices.filter { it.name.contains("male", true) || it.name.contains("man", true) || it.name.contains("masc", true) }
+        val others = voices.filter { it !in femaleCandidates && it !in maleCandidates }
+        val femaleList = (femaleCandidates + others).distinctBy { it.name }
+        val maleList = (maleCandidates + others).distinctBy { it.name }
+
+        MaterialTheme(colorScheme = lightColorScheme(primary = Accent, background = Page, surface = Color.White)) {
+            Scaffold(containerColor = Page, bottomBar = {
+                NavigationBar(containerColor = Color.White) {
+                    NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Rounded.RecordVoiceOver, null) }, label = { Text("Studio") })
+                    NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Rounded.Security, null) }, label = { Text("Permissions") })
+                }
+            }) { pad ->
+                LazyColumn(Modifier.fillMaxSize().padding(pad).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    item {
+                        Spacer(Modifier.height(16.dp))
+                        Text("VOICE STUDIO", color = Accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(if (tab == 0) "Choose your voice" else "App permissions", color = Ink, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text(if (tab == 0) "Select phone voices, preview them, then start the floating panel." else "Grant access only for features you want to use.", color = Muted)
+                    }
+                    if (tab == 0) {
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("1. Select default voices", color = Ink, fontWeight = FontWeight.Bold)
+                                    Text("Available voices depend on the TTS engine installed on your phone.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                                    Text("FEMALE VOICE", color = Accent, fontWeight = FontWeight.Bold)
+                                    VoicePicker(femaleList, female, { female = it }, { speak(it, sample) })
+                                    Text("MALE VOICE", color = Accent, fontWeight = FontWeight.Bold)
+                                    VoicePicker(maleList, male, { male = it }, { speak(it, sample) })
+                                    Button(onClick = { getPreferences(MODE_PRIVATE).edit().putString("female", female).putString("male", male).apply() }, modifier = Modifier.fillMaxWidth(), enabled = female.isNotBlank() && male.isNotBlank()) { Text("Save Selection") }
+                                }
+                            }
+                        }
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("2. Text to speech", color = Ink, fontWeight = FontWeight.Bold)
+                                    OutlinedTextField(sample, { sample = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Enter text") }, minLines = 3)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(testChoice == "female", { testChoice = "female" }, label = { Text("Female") })
+                                        FilterChip(testChoice == "male", { testChoice = "male" }, label = { Text("Male") })
+                                    }
+                                    Button(onClick = { speak(if (testChoice == "female") female else male, sample) }, enabled = ready && sample.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Test Voice") }
+                                    Text(status, color = Muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("3. Floating panel", color = Ink, fontWeight = FontWeight.Bold)
+                                    Text("Open a compact text-to-speech panel above other apps.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                                    Button(onClick = {
+                                        if (!Settings.canDrawOverlays(this@MainActivity)) startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                                        else ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, FloatingVoiceService::class.java).putExtra("female", female).putExtra("male", male))
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Get Started") }
+                                }
+                            }
+                        }
+                    } else {
+                        item { PermissionCard("Display over other apps", "Required for the floating panel.", Settings.canDrawOverlays(this@MainActivity), "Get Permission") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } }
+                        item { PermissionCard("Notifications", "Optional service status notifications. No promotional notifications are sent.", Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED, "Get Permission") { if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) } }
+                        item { PermissionCard("Shizuku", "Optional connection. Shizuku does not itself provide virtual microphone routing.", false, "Open Shizuku") {
+                            val launch = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                            if (launch != null) startActivity(launch) else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/")))
+                        } }
+                        item { Text("This build does not request microphone, SMS, call-log, or broad storage access.", color = Muted, style = MaterialTheme.typography.bodySmall) }
+                    }
+                    item { Spacer(Modifier.height(12.dp)) }
+                }
+            }
+        }
+    }
+
+    @Composable private fun VoicePicker(list: List<Voice>, selected: String, onSelect: (String) -> Unit, onTest: (String) -> Unit) {
+        var expanded by remember { mutableStateOf(false) }
+        Column {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(list.firstOrNull { it.name == selected }?.let { "${it.locale.displayName} • ${it.name}" } ?: if (list.isEmpty()) "No installed voices detected" else "Choose a voice")
+                Spacer(Modifier.weight(1f)); Icon(Icons.Rounded.ArrowDropDown, null)
+            }
+            DropdownMenu(expanded, { expanded = false }, modifier = Modifier.heightIn(max = 340.dp)) {
+                list.forEach { v -> DropdownMenuItem(text = { Text("${v.locale.displayName} — ${v.name}") }, onClick = { onSelect(v.name); expanded = false }) }
+            }
+            if (selected.isNotBlank()) TextButton(onClick = { onTest(selected) }) { Icon(Icons.Rounded.PlayCircle, null); Text("Test selected voice") }
+        }
+    }
+    @Composable private fun PermissionCard(title: String, description: String, granted: Boolean, action: String, onClick: () -> Unit) {
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, color = Ink, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(if (granted) "Granted" else "Not granted", color = if (granted) Color(0xFF16845B) else Muted, style = MaterialTheme.typography.labelSmall)
+                }
+                Text(description, color = Muted, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = onClick) { Text(action) }
+            }
+        }
+    }
+    override fun onDestroy() { tts?.stop(); tts?.shutdown(); super.onDestroy() }
+}
