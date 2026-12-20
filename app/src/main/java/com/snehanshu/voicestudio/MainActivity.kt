@@ -109,11 +109,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         var male by remember { mutableStateOf(getPreferences(MODE_PRIVATE).getString("male", "") ?: "") }
         var sample by remember { mutableStateOf("Hello, can you hear my voice?") }
         var testChoice by remember { mutableStateOf("female") }
-        val femaleCandidates = voices.filter { isFemaleVoice(it) }
-        val maleCandidates = voices.filter { isMaleVoice(it) }
-        val others = voices.filter { it !in femaleCandidates && it !in maleCandidates }
-        val femaleList = femaleCandidates.distinctBy { it.name }
-        val maleList = maleCandidates.distinctBy { it.name }
+        val detectedFemale = voices.filter { isFemaleVoice(it) }
+        val detectedMale = voices.filter { isMaleVoice(it) }
+        // Android engines do not consistently expose gender metadata in voice names.
+        // Keep the picker usable by showing every installed voice as a fallback.
+        val femaleList = (detectedFemale.ifEmpty { voices }).distinctBy { it.name }
+        val maleList = (detectedMale.ifEmpty { voices }).distinctBy { it.name }
 
         MaterialTheme(colorScheme = lightColorScheme(primary = Accent, background = Page, surface = Color.White)) {
             Scaffold(containerColor = Page, bottomBar = {
@@ -212,11 +213,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         var expanded by remember { mutableStateOf(false) }
         Column {
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(list.firstOrNull { it.name == selected }?.let { "${it.locale.displayName} • ${it.name}" } ?: if (list.isEmpty()) "No matching gender voices detected" else "Choose a voice")
+                Text(list.firstOrNull { it.name == selected }?.let { "${it.locale.displayName} • ${it.name}" } ?: if (list.isEmpty()) "No installed voices found" else "Choose an installed voice", maxLines = 2)
                 Spacer(Modifier.weight(1f)); Icon(Icons.Rounded.ArrowDropDown, null)
             }
-            DropdownMenu(expanded, { expanded = false }, modifier = Modifier.heightIn(max = 340.dp)) {
-                list.forEach { v -> DropdownMenuItem(text = { Column { Text("${v.locale.displayName} — ${v.name}"); Text("Quality ${v.quality} • " + if (v.isNetworkConnectionRequired) "Online voice" else "Offline voice", style = MaterialTheme.typography.bodySmall, color = Muted) } }, onClick = { onSelect(v.name); expanded = false }) }
+            DropdownMenu(expanded, { expanded = false }, modifier = Modifier.heightIn(max = 420.dp)) {
+                if (list.isEmpty()) {
+                    DropdownMenuItem(text = { Text("No installed voices found") }, onClick = { expanded = false }, enabled = false)
+                } else {
+                    list.forEach { v ->
+                        DropdownMenuItem(
+                            text = { Column {
+                                Text("${v.locale.displayName} — ${v.name}", maxLines = 2)
+                                Text("Quality ${v.quality} • " + if (v.isNetworkConnectionRequired) "Online voice" else "Offline voice",
+                                    style = MaterialTheme.typography.bodySmall, color = Muted)
+                            } },
+                            onClick = { onSelect(v.name); expanded = false }
+                        )
+                    }
+                }
             }
             if (selected.isNotBlank()) TextButton(onClick = { onTest(selected) }) { Icon(Icons.Rounded.PlayCircle, null); Text("Test selected voice") }
         }
