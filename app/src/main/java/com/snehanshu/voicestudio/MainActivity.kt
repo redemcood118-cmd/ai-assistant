@@ -23,6 +23,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -125,10 +127,37 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }) { pad ->
                 LazyColumn(Modifier.fillMaxSize().padding(pad).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     item {
-                        Spacer(Modifier.height(16.dp))
-                        Text("VOICE STUDIO", color = Accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                        Text(if (tab == 0) "Choose your voice" else "App permissions", color = Ink, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text(if (tab == 0) "Select phone voices, preview them, then start the floating panel." else "Grant access only for features you want to use.", color = Muted)
+                        Spacer(Modifier.height(14.dp))
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(26.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                        ) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(Brush.linearGradient(listOf(Color(0xFF243B75), Color(0xFF536DFE), Color(0xFF7B61D1))))
+                                    .padding(22.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("VOICE STUDIO", color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text(if (tab == 0) "Your voice.\nYour style." else "Your controls.\nYour choice.", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (tab == 0) "Create a clean, natural listening experience with your installed phone voices."
+                                    else "Manage optional app permissions from one simple place.",
+                                    color = Color.White.copy(alpha = 0.88f),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(color = Color.White.copy(alpha = 0.16f), shape = RoundedCornerShape(50)) {
+                                        Text(if (ready) "TTS READY" else "CHECKING TTS", color = Color.White, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                    Surface(color = Color.White.copy(alpha = 0.16f), shape = RoundedCornerShape(50)) {
+                                        Text(if (realisticMode) "REALISTIC ON" else "REALISTIC OFF", color = Color.White, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
                     }
                     if (tab == 0) {
                         item {
@@ -216,21 +245,36 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 Text(list.firstOrNull { it.name == selected }?.let { "${it.locale.displayName} • ${it.name}" } ?: if (list.isEmpty()) "No installed voices found" else "Choose an installed voice", maxLines = 2)
                 Spacer(Modifier.weight(1f)); Icon(Icons.Rounded.ArrowDropDown, null)
             }
-            DropdownMenu(expanded, { expanded = false }, modifier = Modifier.heightIn(max = 420.dp)) {
-                if (list.isEmpty()) {
-                    DropdownMenuItem(text = { Text("No installed voices found") }, onClick = { expanded = false }, enabled = false)
-                } else {
-                    list.forEach { v ->
-                        DropdownMenuItem(
-                            text = { Column {
-                                Text("${v.locale.displayName} — ${v.name}", maxLines = 2)
-                                Text("Quality ${v.quality} • " + if (v.isNetworkConnectionRequired) "Online voice" else "Offline voice",
-                                    style = MaterialTheme.typography.bodySmall, color = Muted)
-                            } },
-                            onClick = { onSelect(v.name); expanded = false }
-                        )
-                    }
-                }
+            if (expanded) {
+                AlertDialog(
+                    onDismissRequest = { expanded = false },
+                    title = { Text("Choose an installed voice") },
+                    text = {
+                        if (list.isEmpty()) {
+                            Text("No installed voices were found. Add voice data in Android Text-to-Speech settings.")
+                        } else {
+                            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                                items(list.size) { index ->
+                                    val voice = list[index]
+                                    TextButton(
+                                        onClick = { onSelect(voice.name); expanded = false },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text("${voice.locale.displayName} — ${voice.name}", color = Ink)
+                                            Text(
+                                                "Quality ${voice.quality} • " + if (voice.isNetworkConnectionRequired) "Online voice" else "Offline voice",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Muted
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { expanded = false }) { Text("Close") } }
+                )
             }
             if (selected.isNotBlank()) TextButton(onClick = { onTest(selected) }) { Icon(Icons.Rounded.PlayCircle, null); Text("Test selected voice") }
         }
