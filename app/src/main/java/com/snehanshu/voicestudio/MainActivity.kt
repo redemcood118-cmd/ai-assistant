@@ -75,14 +75,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }
     }
-    private fun speak(name: String, text: String) {
+    private fun speak(name: String, text: String, realisticMode: Boolean = false) {
         if (!ready || text.isBlank()) {
             status = "Phone TTS is not ready. Check the Text-to-Speech settings."
             return
         }
         try {
-            voices.firstOrNull { it.name == name }?.let { tts?.voice = it }
+            val requested = voices.firstOrNull { it.name == name }
+            val chosen = if (realisticMode && requested != null) {
+                val group = when {
+                    isFemaleVoice(requested) -> voices.filter { isFemaleVoice(it) }
+                    isMaleVoice(requested) -> voices.filter { isMaleVoice(it) }
+                    else -> voices
+                }
+                group.maxWithOrNull(compareBy<Voice> { it.quality }
+                    .thenBy { if (it.isNetworkConnectionRequired) 1 else 0 }) ?: requested
+            } else requested
+            chosen?.let { tts?.voice = it }
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "voice-preview")
+            if (realisticMode && chosen != null) {
+                status = "Realistic Mode: using the highest-quality available " +
+                    (if (chosen.isNetworkConnectionRequired) "online" else "offline") + " voice."
+            }
         } catch (error: Exception) {
             status = "Voice preview failed. Please try another installed voice."
         }
@@ -90,6 +104,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     @Composable private fun Screen() {
         var tab by remember { mutableIntStateOf(0) }
+        var realisticMode by remember { mutableStateOf(getPreferences(MODE_PRIVATE).getBoolean("realistic_mode", false)) }
         var female by remember { mutableStateOf(getPreferences(MODE_PRIVATE).getString("female", "") ?: "") }
         var male by remember { mutableStateOf(getPreferences(MODE_PRIVATE).getString("male", "") ?: "") }
         var sample by remember { mutableStateOf("Hello, can you hear my voice?") }
@@ -118,12 +133,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         item {
                             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("REALISTIC MODE", color = Ink, fontWeight = FontWeight.Bold)
+                                            Text("Use the best available voice quality for both Female and Male.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Switch(checked = realisticMode, onCheckedChange = {
+                                            realisticMode = it
+                                            getPreferences(MODE_PRIVATE).edit().putBoolean("realistic_mode", it).apply()
+                                        })
+                                    }
                                     Text("1. Select default voices", color = Ink, fontWeight = FontWeight.Bold)
-                                    Text("Naturalness depends on your installed speech engine and voice data. Online voices may sound more natural but need internet.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                                    Text("When ON, the app automatically chooses the highest-rated available voice in the selected gender group. Online voices need internet; actual sound quality depends on your phone's TTS engine and installed voice data.", color = Muted, style = MaterialTheme.typography.bodySmall)
                                     Text("FEMALE VOICE", color = Accent, fontWeight = FontWeight.Bold)
-                                    VoicePicker(femaleList, female, { female = it }, { speak(it, sample) })
+                                    VoicePicker(femaleList, female, { female = it }, { speak(it, sample, realisticMode) })
                                     Text("MALE VOICE", color = Accent, fontWeight = FontWeight.Bold)
-                                    VoicePicker(maleList, male, { male = it }, { speak(it, sample) })
+                                    VoicePicker(maleList, male, { male = it }, { speak(it, sample, realisticMode) })
                                     Button(onClick = { getPreferences(MODE_PRIVATE).edit().putString("female", female).putString("male", male).apply() }, modifier = Modifier.fillMaxWidth(), enabled = female.isNotBlank() && male.isNotBlank()) { Text("Save Selection") }
                                 }
                             }
@@ -137,7 +162,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         FilterChip(testChoice == "female", { testChoice = "female" }, label = { Text("Female") })
                                         FilterChip(testChoice == "male", { testChoice = "male" }, label = { Text("Male") })
                                     }
-                                    Button(onClick = { speak(if (testChoice == "female") female else male, sample) }, enabled = ready && sample.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Test Voice") }
+                                    Button(onClick = { speak(if (testChoice == "female") female else male, sample, realisticMode) }, enabled = ready && sample.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Test Voice") }
                                     Button(onClick = { saveText(sample) }, enabled = sample.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Save, null); Spacer(Modifier.width(6.dp)); Text("Save Text") }
                                     Text(status, color = Muted, style = MaterialTheme.typography.bodySmall)
                                 }
@@ -150,7 +175,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     Text("Open a compact text-to-speech panel above other apps.", color = Muted, style = MaterialTheme.typography.bodySmall)
                                     Button(onClick = {
                                         if (!Settings.canDrawOverlays(this@MainActivity)) startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                                        else startService(Intent(this@MainActivity, FloatingVoiceService::class.java).putExtra("female", female).putExtra("male", male))
+                                        else startService(Intent(this@MainActivity, FloatingVoiceService::class.java).putExtra("female", female).putExtra("male", male).putExtra("realistic_mode", realisticMode))
                                     }, modifier = Modifier.fillMaxWidth()) { Text("Get Started") }
                                 }
                             }
